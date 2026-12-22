@@ -1,15 +1,7 @@
-#include <Zepplin/Graphics/Renderer.hpp>
-
-#include <utility>
+#include <Zepplin/Application/Application.hpp>
 
 int main()
 {
-    Zepplin::Graphics::Renderer a;
-
-    a.render();
-
-    auto b = std::move(a);
-
-    b.render();
-    a.render();
+    Zepplin::Application app;
+    app.run();
 }
