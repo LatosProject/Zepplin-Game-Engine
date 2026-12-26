@@ -6,6 +6,7 @@
 #include <Zepplin/Math/Rect.hpp>
 #include <Zepplin/Math/Circle.hpp>
 #include <Zepplin/Math/Vec2.hpp>
+#include <Zepplin/Graphics/Texture.hpp>
 
 namespace Zepplin
 {
@@ -49,7 +50,12 @@ namespace Zepplin::Graphics
         void drawEllipse(const Vec2 &center, const Vec2 &radii, Color color);
         void fillEllipse(const Vec2 &center, const Vec2 &radii, Color color);
 
+        // Draw the whole image into an explicitly specified destination rectangle.
+        void drawTexture(const Texture &texture, const Rect &destination);
+
     private:
+        friend class Texture;
+
         class Impl;
         std::unique_ptr<Impl> m_impl;
     };

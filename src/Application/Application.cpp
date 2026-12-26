@@ -25,7 +25,6 @@ namespace Zepplin
                 std::chrono::duration<float> elapsed = currentTime - lastTime;
                 float dt = elapsed.count();
                 lastTime = currentTime;
-
                 onUpdate(dt);
                 onRender(dt, *m_Renderer);
             }

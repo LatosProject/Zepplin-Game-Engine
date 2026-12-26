@@ -1,0 +1,32 @@
+#pragma once
+#include <memory>
+#include <Zepplin/Core/Export.hpp>
+#include <filesystem>
+
+struct SDL_Surface;
+
+namespace Zepplin::Graphics
+{
+    class ZEPPLIN_API Texture
+    {
+    public:
+        Texture();
+        ~Texture();
+        // 禁止复制
+        Texture(const Texture &) = delete;
+        Texture &operator=(const Texture &) = delete;
+        // 允许移动
+        Texture(Texture &&) noexcept;
+        Texture &operator=(Texture &&) noexcept = delete;
+
+        void load(const std::filesystem::path &path);
+        int width() const noexcept;
+        int height() const noexcept;
+
+    private:
+        friend class Renderer;
+        std::shared_ptr<SDL_Surface> getSurface() const noexcept;
+        class Impl;
+        std::unique_ptr<Impl> m_impl;
+    };
+}

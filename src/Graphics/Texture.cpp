@@ -1,0 +1,54 @@
+﻿#include <Zepplin/Graphics/Texture.hpp>
+#include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace Zepplin::Graphics
+{
+    class Texture::Impl
+    {
+    public:
+        std::shared_ptr<SDL_Surface> surface;
+    };
+
+    Texture::Texture() = default;
+    Texture::~Texture() = default;
+    Texture::Texture(Texture &&) noexcept = default;
+
+    std::shared_ptr<SDL_Surface> Texture::getSurface() const noexcept
+    {
+        return m_impl ? m_impl->surface : nullptr;
+    }
+
+    int Texture::width() const noexcept
+    {
+        return m_impl ? m_impl->surface->w : 0;
+    }
+
+    int Texture::height() const noexcept
+    {
+        return m_impl ? m_impl->surface->h : 0;
+    }
+
+    void Texture::load(const std::filesystem::path &path)
+    {
+        const auto utf8 = path.u8string();
+        const std::string filename(utf8.begin(), utf8.end());
+
+        auto next = std::make_unique<Impl>();
+        next->surface = std::shared_ptr<SDL_Surface>(
+            IMG_Load(filename.c_str()), SDL_DestroySurface);
+
+        if (!next->surface)
+        {
+            throw std::runtime_error(
+                "Failed to load image '" + filename +
+                "': " + SDL_GetError());
+        }
+
+        // Keep the old image intact if loading fails.
+        m_impl = std::move(next);
+    }
+}

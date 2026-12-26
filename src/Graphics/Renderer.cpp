@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <vector>
@@ -15,7 +16,8 @@ namespace Zepplin::Graphics
     {
         void check(bool success)
         {
-            if (!success) throw std::runtime_error(SDL_GetError());
+            if (!success)
+                throw std::runtime_error(SDL_GetError());
         }
 
         bool finite(const Vec2 &point)
@@ -43,7 +45,8 @@ namespace Zepplin::Graphics
             result.reserve(points.size() + 1);
             for (const auto &point : points)
             {
-                if (!finite(point)) return {};
+                if (!finite(point))
+                    return {};
                 result.push_back({point.x, point.y});
             }
             return result;
@@ -71,10 +74,36 @@ namespace Zepplin::Graphics
     class Renderer::Impl
     {
     public:
+        using SurfaceKey = std::weak_ptr<SDL_Surface>;
+        using NativeTexture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+
         SDL_Renderer *m_Renderer = nullptr;
+        std::map<SurfaceKey, NativeTexture, std::owner_less<SurfaceKey>> textures;
+
+        SDL_Texture *getTexture(const std::shared_ptr<SDL_Surface> &surface)
+        {
+            // Reloaded or destroyed images no longer need their cached GPU resource.
+            std::erase_if(textures, [](const auto &entry) { return entry.first.expired(); });
+
+            const SurfaceKey key = surface;
+            const auto found = textures.find(key);
+            if (found != textures.end())
+                return found->second.get();
+
+            NativeTexture texture(
+                SDL_CreateTextureFromSurface(m_Renderer, surface.get()),
+                SDL_DestroyTexture);
+            check(texture != nullptr);
+            check(SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND));
+            return textures.emplace(key, std::move(texture)).first->second.get();
+        }
+
         ~Impl()
         {
-            if (m_Renderer) SDL_DestroyRenderer(m_Renderer);
+            // SDL_DestroyRenderer also destroys its textures: release ours first.
+            textures.clear();
+            if (m_Renderer)
+                SDL_DestroyRenderer(m_Renderer);
         }
     };
 
@@ -102,7 +131,8 @@ namespace Zepplin::Graphics
 
     void Renderer::drawPoint(const Vec2 &position, Color color)
     {
-        if (!finite(position)) return;
+        if (!finite(position))
+            return;
         setColor(m_impl->m_Renderer, color);
         check(SDL_RenderPoint(m_impl->m_Renderer, position.x, position.y));
     }
@@ -110,32 +140,38 @@ namespace Zepplin::Graphics
     void Renderer::drawPoints(std::span<const Vec2> positions, Color color)
     {
         const auto points = convert(positions);
-        if (points.empty()) return;
+        if (points.empty())
+            return;
         setColor(m_impl->m_Renderer, color);
         check(SDL_RenderPoints(m_impl->m_Renderer, points.data(), static_cast<int>(points.size())));
     }
 
     void Renderer::drawLine(const Vec2 &from, const Vec2 &to, Color color)
     {
-        if (!finite(from) || !finite(to)) return;
+        if (!finite(from) || !finite(to))
+            return;
         setColor(m_impl->m_Renderer, color);
         check(SDL_RenderLine(m_impl->m_Renderer, from.x, from.y, to.x, to.y));
     }
 
     void Renderer::drawPolyline(std::span<const Vec2> positions, Color color)
     {
-        if (positions.size() < 2) return;
+        if (positions.size() < 2)
+            return;
         const auto points = convert(positions);
-        if (points.empty()) return;
+        if (points.empty())
+            return;
         setColor(m_impl->m_Renderer, color);
         check(SDL_RenderLines(m_impl->m_Renderer, points.data(), static_cast<int>(points.size())));
     }
 
     void Renderer::drawPolygon(std::span<const Vec2> positions, Color color)
     {
-        if (positions.size() < 3) return;
+        if (positions.size() < 3)
+            return;
         auto points = convert(positions);
-        if (points.empty()) return;
+        if (points.empty())
+            return;
         // Accept either an open vertex list or one with a repeated first vertex.
         if (points.back().x != points.front().x || points.back().y != points.front().y)
             points.push_back(points.front());
@@ -147,7 +183,8 @@ namespace Zepplin::Graphics
     {
         if (points.size() > 1 && points.front() == points.back())
             points = points.first(points.size() - 1);
-        if (points.size() < 3) return;
+        if (points.size() < 3)
+            return;
         if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() / 3))
             throw std::length_error("Too many polygon vertices");
         std::vector<SDL_Vertex> vertices;
@@ -156,7 +193,8 @@ namespace Zepplin::Graphics
         indices.reserve((points.size() - 2) * 3);
         for (const auto &point : points)
         {
-            if (!finite(point)) return;
+            if (!finite(point))
+                return;
             vertices.push_back({{point.x, point.y}, tint(color), {0, 0}});
         }
         for (int i = 1; i < static_cast<int>(points.size()) - 1; ++i)
@@ -184,7 +222,8 @@ namespace Zepplin::Graphics
     void Renderer::fillTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c,
                                 Color colorA, Color colorB, Color colorC)
     {
-        if (!finite(a) || !finite(b) || !finite(c)) return;
+        if (!finite(a) || !finite(b) || !finite(c))
+            return;
         const SDL_Vertex vertices[] = {
             {{a.x, a.y}, tint(colorA), {0, 0}},
             {{b.x, b.y}, tint(colorB), {0, 0}},
@@ -222,7 +261,8 @@ namespace Zepplin::Graphics
 
     void Renderer::drawEllipse(const Vec2 &center, const Vec2 &radii, Color color)
     {
-        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0) return;
+        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0)
+            return;
         if (radii.x == 0 && radii.y == 0)
             return drawPoint(center, color);
         if (radii.x == 0 || radii.y == 0)
@@ -233,9 +273,29 @@ namespace Zepplin::Graphics
 
     void Renderer::fillEllipse(const Vec2 &center, const Vec2 &radii, Color color)
     {
-        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0) return;
+        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0)
+            return;
         if (radii.x == 0 || radii.y == 0)
             return drawEllipse(center, radii, color);
         fillConvexPolygon(ellipsePoints(center, radii), color);
+    }
+
+    void Renderer::drawTexture(const Texture &texture, const Rect &destination)
+    {
+        if (!m_impl)
+            throw std::runtime_error("Cannot draw with a moved-from renderer");
+
+        const auto surface = texture.getSurface();
+        if (!surface)
+            throw std::runtime_error("Cannot draw an unloaded texture");
+
+        if (!finite(destination.position) || !finite(destination.size) ||
+            destination.size.x <= 0 || destination.size.y <= 0)
+            return;
+
+        const SDL_FRect rect = {destination.position.x, destination.position.y,
+                                destination.size.x, destination.size.y};
+        check(SDL_RenderTexture(m_impl->m_Renderer,
+                                m_impl->getTexture(surface), nullptr, &rect));
     }
 }

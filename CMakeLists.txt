@@ -33,6 +33,27 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3)
 
+# Use the bundled stb backend for PNG decoding, without extra codec libraries.
+set(BUILD_SHARED_LIBS ${SDL3_BUILD_SHARED})
+set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_VENDORED OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    SDL3_image
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL_image.git
+    GIT_TAG release-3.2.4
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES ""
+)
+
+FetchContent_MakeAvailable(SDL3_image)
+
 # ============================================================
 # Zepplin Configuration
 # ============================================================
@@ -83,6 +104,7 @@ target_include_directories(Zepplin
 
 target_link_libraries(Zepplin
     PUBLIC SDL3::SDL3
+    PRIVATE SDL3_image::SDL3_image
 )
 
 # ============================================================
@@ -99,6 +121,20 @@ target_link_libraries(game
         SDL3::SDL3
 )
 
+# Keep sample assets beside the executable, independent of the working directory.
+function(zepplin_copy_test_assets target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:${target}>/assets"
+    )
+endfunction()
+
+zepplin_copy_test_assets(game)
+
+include(CTest)
+
+
 # ============================================================
 # Runtime DLL Deployment
 # ============================================================
@@ -110,3 +146,23 @@ if(WIN32 AND SDL3_BUILD_SHARED)
             "$<TARGET_FILE_DIR:game>"
     )
 endif()
+
+include(GNUInstallDirs)
+
+if(WIN32 AND TARGET SDL3_image-shared)
+    add_custom_command(TARGET game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:SDL3_image-shared>"
+            "$<TARGET_FILE_DIR:game>"
+    )
+endif()
+
+install(TARGETS Zepplin
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)

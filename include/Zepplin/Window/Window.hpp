@@ -1,6 +1,13 @@
 #pragma once
 #include <Zepplin/Core/Export.hpp>
-#include <SDL3/SDL.h>
+#include <memory>
+
+struct SDL_Window;
+
+namespace Zepplin::Graphics
+{
+    class Renderer;
+}
 namespace Zepplin
 {
     class ZEPPLIN_API Window
@@ -11,10 +18,11 @@ namespace Zepplin
         void show();
         void pollEvent();
         bool isOpen() const;
-        SDL_Window *getSDLWindow() const noexcept;
 
     private:
-        bool m_isOpen = true;
-        SDL_Window *m_Window = nullptr;
+        friend class Graphics::Renderer;
+        SDL_Window *getSDLWindow() const noexcept;
+        class Impl;
+        std::unique_ptr<Impl> m_impl;
     };
 }
