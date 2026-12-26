@@ -1,58 +1,42 @@
-#include <stdexcept>
 #include <Zepplin/Window/Window.hpp>
+#include <Zepplin/Input/Input.hpp>
+#include <stdexcept>
 namespace Zepplin
 {
-    LRESULT CALLBACK WindowProc(
-        HWND hwnd,
-        UINT message,
-        WPARAM wParam,
-        LPARAM lParam)
+    Window::Window(const char *title, int width, int height)
     {
-        switch (message)
-        {
-        case WM_DESTROY:
-            PostQuitMessage(0);
-            return 0;
-        }
-
-        return DefWindowProcW(hwnd, message, wParam, lParam);
+        if (!SDL_Init(SDL_INIT_VIDEO))
+            throw std::runtime_error(SDL_GetError());
+        m_Window = SDL_CreateWindow(title, width, height, 0);
+        if (!m_Window)
+            throw std::runtime_error(SDL_GetError());
     }
-
-    Window::Window()
-    {
-        WNDCLASSEXW wc{};
-
-        wc.cbSize = sizeof(WNDCLASSEXW);
-        wc.lpfnWndProc = WindowProc;
-        wc.hInstance = GetModuleHandleW(nullptr);
-        wc.lpszClassName = L"ZepplinWindow";
-
-        RegisterClassExW(&wc);
-        HWND hwnd = CreateWindowExW(
-            0,
-            L"ZepplinWindow",
-            L"Zepplin Engine",
-            WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            1280,
-            720,
-            nullptr,
-            nullptr,
-            GetModuleHandleW(nullptr),
-            nullptr);
-        if (hwnd == nullptr)
-        {
-            throw std::runtime_error("Failed to Create Window");
-        }
-        m_handle = hwnd;
-    };
     Window::~Window()
     {
-        if (m_handle)
+        if (m_Window)
+            SDL_DestroyWindow(m_Window);
+        SDL_Quit();
+    }
+    void Window::pollEvent()
+    {
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
         {
-            DestroyWindow(m_handle);
+            if (event.type == SDL_EVENT_QUIT)
+            {
+                SDL_DestroyWindow(m_Window);
+                m_Window = nullptr;
+            }
+            else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+                Input::processKeyPressed(keyFromScancode(event.key.scancode));
+            else if (event.type == SDL_EVENT_KEY_UP)
+                Input::processKeyReleased(keyFromScancode(event.key.scancode));
         }
-    };
-    void Window::show() { ShowWindow(m_handle, SW_SHOW); }
+    }
+    bool Window::isOpen() const { return m_Window != nullptr; }
+    void Window::show() { SDL_ShowWindow(m_Window); }
+    SDL_Window *Window::getSDLWindow() const noexcept
+    {
+        return m_Window;
+    }
 }

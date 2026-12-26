@@ -1,16 +1,38 @@
 #include <Zepplin/Application/Application.hpp>
 #include <Zepplin/Window/Window.hpp>
+#include <Zepplin/Graphics/Renderer.hpp>
+#include <Zepplin/Input/Input.hpp>
+#include <chrono>
 namespace Zepplin
 {
+    Application::Application(const char *title, int width, int height) : title(title), width(width), height(height) {};
     void Application::run()
     {
-        m_window.show();
-        MSG msg{};
-
-        while (GetMessage(&msg, nullptr, 0, 0) > 0)
+        Input::beginFrame();
+        using Clock = std::chrono::steady_clock;
+        auto lastTime = Clock::now();
+        Window window(title, width, height);
+        window.show();
+        while (window.isOpen())
         {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+            auto currentTime = Clock::now();
+            window.pollEvent();
+            std::chrono::duration<float> elapsed = currentTime - lastTime;
+            float dt = elapsed.count();
+            lastTime = currentTime;
+            update(dt);
+            onUpdate(dt);
+            render();
         }
     }
+    void Application::update(float dt)
+    {
+    }
+    void Application::onUpdate(float dt)
+    {
+    }
+    void Application::render()
+    {
+    }
 }
+

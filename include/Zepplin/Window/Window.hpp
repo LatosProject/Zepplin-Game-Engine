@@ -1,16 +1,19 @@
 #pragma once
-#include <Windows.h>
 #include <Zepplin/Core/Export.hpp>
+#include <SDL3/SDL.h>
 namespace Zepplin
 {
     class ZEPPLIN_API Window
     {
     public:
-        Window();
+        Window(const char *title, int width, int height);
         ~Window();
         void show();
+        void pollEvent();
+        bool isOpen() const;
+        SDL_Window *getSDLWindow() const noexcept;
 
     private:
-        HWND m_handle = nullptr;
+        SDL_Window *m_Window = nullptr;
     };
 }
