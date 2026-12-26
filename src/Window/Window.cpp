@@ -24,8 +24,7 @@ namespace Zepplin
         {
             if (event.type == SDL_EVENT_QUIT)
             {
-                SDL_DestroyWindow(m_Window);
-                m_Window = nullptr;
+                m_isOpen = false;
             }
             else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
                 Input::processKeyPressed(keyFromScancode(event.key.scancode));
@@ -33,7 +32,7 @@ namespace Zepplin
                 Input::processKeyReleased(keyFromScancode(event.key.scancode));
         }
     }
-    bool Window::isOpen() const { return m_Window != nullptr; }
+    bool Window::isOpen() const { return m_isOpen && m_Window != nullptr; }
     void Window::show() { SDL_ShowWindow(m_Window); }
     SDL_Window *Window::getSDLWindow() const noexcept
     {

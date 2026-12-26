@@ -1,20 +1,241 @@
-#include <Zepplin/Window/Window.hpp>
 #include <Zepplin/Graphics/Renderer.hpp>
-#include <iostream>
+#include <Zepplin/Window/Window.hpp>
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
 
 namespace Zepplin::Graphics
 {
+    namespace
+    {
+        void check(bool success)
+        {
+            if (!success) throw std::runtime_error(SDL_GetError());
+        }
+
+        bool finite(const Vec2 &point)
+        {
+            return std::isfinite(point.x) && std::isfinite(point.y);
+        }
+
+        SDL_FColor tint(Color color)
+        {
+            return {color.r / 255.0f, color.g / 255.0f,
+                    color.b / 255.0f, color.a / 255.0f};
+        }
+
+        void setColor(SDL_Renderer *renderer, Color color)
+        {
+            check(SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a));
+        }
+
+        // Convert explicitly: Vec2 and SDL_FPoint need not have identical layouts.
+        std::vector<SDL_FPoint> convert(std::span<const Vec2> points)
+        {
+            if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() - 1))
+                throw std::length_error("Too many vertices");
+            std::vector<SDL_FPoint> result;
+            result.reserve(points.size() + 1);
+            for (const auto &point : points)
+            {
+                if (!finite(point)) return {};
+                result.push_back({point.x, point.y});
+            }
+            return result;
+        }
+
+        std::vector<Vec2> ellipsePoints(const Vec2 &center, const Vec2 &radii)
+        {
+            if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0)
+                return {};
+            const double count = std::ceil(std::numbers::pi * std::max(radii.x, radii.y));
+            const int segments = static_cast<int>(std::clamp(count, 32.0, 4096.0));
+            std::vector<Vec2> points;
+            points.reserve(segments);
+            for (int i = 0; i < segments; ++i)
+            {
+                const double angle = 2.0 * std::numbers::pi * i / segments;
+                points.emplace_back(
+                    static_cast<float>(center.x + radii.x * std::cos(angle)),
+                    static_cast<float>(center.y + radii.y * std::sin(angle)));
+            }
+            return points;
+        }
+    }
+
     class Renderer::Impl
     {
     public:
-        SDL_Window *m_Window = nullptr;
+        SDL_Renderer *m_Renderer = nullptr;
+        ~Impl()
+        {
+            if (m_Renderer) SDL_DestroyRenderer(m_Renderer);
+        }
     };
 
     Renderer::Renderer(Window &window) : m_impl(std::make_unique<Impl>())
     {
-        m_impl->m_Window = window.getSDLWindow();
+        m_impl->m_Renderer = SDL_CreateRenderer(window.getSDLWindow(), nullptr);
+        check(m_impl->m_Renderer != nullptr);
+        // Apply alpha consistently to both primitives and untextured geometry.
+        check(SDL_SetRenderDrawBlendMode(m_impl->m_Renderer, SDL_BLENDMODE_BLEND));
     }
+
     Renderer::~Renderer() = default;
     Renderer::Renderer(Renderer &&) noexcept = default;
 
+    void Renderer::clear(Color color)
+    {
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderClear(m_impl->m_Renderer));
+    }
+
+    void Renderer::present()
+    {
+        check(SDL_RenderPresent(m_impl->m_Renderer));
+    }
+
+    void Renderer::drawPoint(const Vec2 &position, Color color)
+    {
+        if (!finite(position)) return;
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderPoint(m_impl->m_Renderer, position.x, position.y));
+    }
+
+    void Renderer::drawPoints(std::span<const Vec2> positions, Color color)
+    {
+        const auto points = convert(positions);
+        if (points.empty()) return;
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderPoints(m_impl->m_Renderer, points.data(), static_cast<int>(points.size())));
+    }
+
+    void Renderer::drawLine(const Vec2 &from, const Vec2 &to, Color color)
+    {
+        if (!finite(from) || !finite(to)) return;
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderLine(m_impl->m_Renderer, from.x, from.y, to.x, to.y));
+    }
+
+    void Renderer::drawPolyline(std::span<const Vec2> positions, Color color)
+    {
+        if (positions.size() < 2) return;
+        const auto points = convert(positions);
+        if (points.empty()) return;
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderLines(m_impl->m_Renderer, points.data(), static_cast<int>(points.size())));
+    }
+
+    void Renderer::drawPolygon(std::span<const Vec2> positions, Color color)
+    {
+        if (positions.size() < 3) return;
+        auto points = convert(positions);
+        if (points.empty()) return;
+        // Accept either an open vertex list or one with a repeated first vertex.
+        if (points.back().x != points.front().x || points.back().y != points.front().y)
+            points.push_back(points.front());
+        setColor(m_impl->m_Renderer, color);
+        check(SDL_RenderLines(m_impl->m_Renderer, points.data(), static_cast<int>(points.size())));
+    }
+
+    void Renderer::fillConvexPolygon(std::span<const Vec2> points, Color color)
+    {
+        if (points.size() > 1 && points.front() == points.back())
+            points = points.first(points.size() - 1);
+        if (points.size() < 3) return;
+        if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() / 3))
+            throw std::length_error("Too many polygon vertices");
+        std::vector<SDL_Vertex> vertices;
+        std::vector<int> indices;
+        vertices.reserve(points.size());
+        indices.reserve((points.size() - 2) * 3);
+        for (const auto &point : points)
+        {
+            if (!finite(point)) return;
+            vertices.push_back({{point.x, point.y}, tint(color), {0, 0}});
+        }
+        for (int i = 1; i < static_cast<int>(points.size()) - 1; ++i)
+        {
+            indices.push_back(0);
+            indices.push_back(i);
+            indices.push_back(i + 1);
+        }
+        check(SDL_RenderGeometry(m_impl->m_Renderer, nullptr,
+                                 vertices.data(), static_cast<int>(vertices.size()),
+                                 indices.data(), static_cast<int>(indices.size())));
+    }
+
+    void Renderer::drawTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c, Color color)
+    {
+        const std::array<Vec2, 3> points = {a, b, c};
+        drawPolygon(points, color);
+    }
+
+    void Renderer::fillTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c, Color color)
+    {
+        fillTriangle(a, b, c, color, color, color);
+    }
+
+    void Renderer::fillTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c,
+                                Color colorA, Color colorB, Color colorC)
+    {
+        if (!finite(a) || !finite(b) || !finite(c)) return;
+        const SDL_Vertex vertices[] = {
+            {{a.x, a.y}, tint(colorA), {0, 0}},
+            {{b.x, b.y}, tint(colorB), {0, 0}},
+            {{c.x, c.y}, tint(colorC), {0, 0}}};
+        check(SDL_RenderGeometry(m_impl->m_Renderer, nullptr, vertices, 3, nullptr, 0));
+    }
+
+    void Renderer::drawRect(const Rect &rect, Color color)
+    {
+        if (!finite(rect.position) || !finite(rect.size) || rect.size.x < 0 || rect.size.y < 0)
+            return;
+        setColor(m_impl->m_Renderer, color);
+        const SDL_FRect destination = {rect.position.x, rect.position.y, rect.size.x, rect.size.y};
+        check(SDL_RenderRect(m_impl->m_Renderer, &destination));
+    }
+
+    void Renderer::fillRect(const Rect &rect, Color color)
+    {
+        if (!finite(rect.position) || !finite(rect.size) || rect.size.x <= 0 || rect.size.y <= 0)
+            return;
+        setColor(m_impl->m_Renderer, color);
+        const SDL_FRect destination = {rect.position.x, rect.position.y, rect.size.x, rect.size.y};
+        check(SDL_RenderFillRect(m_impl->m_Renderer, &destination));
+    }
+
+    void Renderer::drawCircle(const Circle &circle, Color color)
+    {
+        drawEllipse(circle.position, {circle.radius, circle.radius}, color);
+    }
+
+    void Renderer::fillCircle(const Circle &circle, Color color)
+    {
+        fillEllipse(circle.position, {circle.radius, circle.radius}, color);
+    }
+
+    void Renderer::drawEllipse(const Vec2 &center, const Vec2 &radii, Color color)
+    {
+        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0) return;
+        if (radii.x == 0 && radii.y == 0)
+            return drawPoint(center, color);
+        if (radii.x == 0 || radii.y == 0)
+            return drawLine({center.x - radii.x, center.y - radii.y},
+                            {center.x + radii.x, center.y + radii.y}, color);
+        drawPolygon(ellipsePoints(center, radii), color);
+    }
+
+    void Renderer::fillEllipse(const Vec2 &center, const Vec2 &radii, Color color)
+    {
+        if (!finite(center) || !finite(radii) || radii.x < 0 || radii.y < 0) return;
+        if (radii.x == 0 || radii.y == 0)
+            return drawEllipse(center, radii, color);
+        fillConvexPolygon(ellipsePoints(center, radii), color);
+    }
 }

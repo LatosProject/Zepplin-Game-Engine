@@ -14,6 +14,7 @@ namespace Zepplin
         SDL_Window *getSDLWindow() const noexcept;
 
     private:
+        bool m_isOpen = true;
         SDL_Window *m_Window = nullptr;
     };
 }
