@@ -4,7 +4,9 @@
     {
       "name": "Windows",
       "includePath": [
-        "${workspaceFolder}/**"
+        "${workspaceFolder}/include",
+        "${workspaceFolder}/build/_deps/sdl3-src/include",
+        "${workspaceFolder}/build/_deps/sdl3-build/include"
       ],
       "defines": [
         "_DEBUG",
