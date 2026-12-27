@@ -33,10 +33,10 @@ namespace Zepplin::Graphics
         void drawPoint(const Vec2 &position, Color color);
         void drawPoints(std::span<const Vec2> positions, Color color);
         void drawLine(const Vec2 &from, const Vec2 &to, Color color);
-        // Vertices are connected in order; polygon outlines close automatically.
+        // 按顺序连接顶点；多边形轮廓会自动闭合。
         void drawPolyline(std::span<const Vec2> points, Color color);
         void drawPolygon(std::span<const Vec2> points, Color color);
-        // Requires a convex polygon, ordered clockwise or counterclockwise.
+        // 必须传入凸多边形，顶点按顺时针或逆时针排列。
         void fillConvexPolygon(std::span<const Vec2> points, Color color);
         void drawTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c, Color color);
         void fillTriangle(const Vec2 &a, const Vec2 &b, const Vec2 &c, Color color);
@@ -46,12 +46,15 @@ namespace Zepplin::Graphics
         void fillRect(const Rect &rect, Color color);
         void drawCircle(const Circle &circle, Color color);
         void fillCircle(const Circle &circle, Color color);
-        // Radii are half-width / half-height, not full dimensions.
+        // 半径分别为宽度和高度的一半，而不是完整的宽高。
         void drawEllipse(const Vec2 &center, const Vec2 &radii, Color color);
         void fillEllipse(const Vec2 &center, const Vec2 &radii, Color color);
 
-        // Draw the whole image into an explicitly specified destination rectangle.
+        // 将整张图像绘制到显式指定的目标矩形中。
         void drawTexture(const Texture &texture, const Rect &destination);
+        // 源矩形和目标矩形均以像素为单位。
+        // 源矩形无效或超出图像边界时，不执行绘制。
+        void drawTexture(const Texture &texture, const Rect &source, const Rect &destination);
 
     private:
         friend class Texture;

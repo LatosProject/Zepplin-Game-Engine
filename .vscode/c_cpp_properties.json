@@ -6,7 +6,8 @@
       "includePath": [
         "${workspaceFolder}/include",
         "${workspaceFolder}/build/_deps/sdl3-src/include",
-        "${workspaceFolder}/build/_deps/sdl3-build/include"
+        "${workspaceFolder}/build/_deps/sdl3-build/include",
+        "${workspaceFolder}/build/_deps/sdl3_image-src/include"
       ],
       "defines": [
         "_DEBUG",

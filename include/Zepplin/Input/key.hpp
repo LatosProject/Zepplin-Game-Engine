@@ -16,6 +16,6 @@ namespace Zepplin
         Count
     };
 
-    // Converts an SDL physical keyboard scancode to the engine key type.
+    // 将 SDL 物理键盘扫描码转换为引擎的按键类型。
     ZEPPLIN_API Key keyFromScancode(SDL_Scancode scancode);
 }

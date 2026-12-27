@@ -48,7 +48,7 @@ namespace Zepplin::Graphics
                 "': " + SDL_GetError());
         }
 
-        // Keep the old image intact if loading fails.
+        // 加载成功后才替换旧图像，加载失败时保留旧图像。
         m_impl = std::move(next);
     }
 }

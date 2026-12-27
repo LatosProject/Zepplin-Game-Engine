@@ -33,7 +33,7 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(SDL3)
 
-# Use the bundled stb backend for PNG decoding, without extra codec libraries.
+# 使用内置的 stb 后端解码 PNG，无需额外的编解码库。
 set(BUILD_SHARED_LIBS ${SDL3_BUILD_SHARED})
 set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
@@ -55,7 +55,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(SDL3_image)
 
 # ============================================================
-# Zepplin Configuration
+# Zepplin 配置
 # ============================================================
 
 option(
@@ -92,6 +92,11 @@ target_compile_features(Zepplin
     PUBLIC cxx_std_20
 )
 
+# MSVC 统一使用 UTF-8，避免中文注释被系统默认编码误读。
+if(MSVC)
+    target_compile_options(Zepplin PUBLIC /utf-8)
+endif()
+
 set_target_properties(Zepplin PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
@@ -108,7 +113,7 @@ target_link_libraries(Zepplin
 )
 
 # ============================================================
-# Game Test Application
+# 游戏测试程序
 # ============================================================
 
 add_executable(game
@@ -121,7 +126,7 @@ target_link_libraries(game
         SDL3::SDL3
 )
 
-# Keep sample assets beside the executable, independent of the working directory.
+# 将示例资源复制到可执行文件旁，避免依赖当前工作目录。
 function(zepplin_copy_test_assets target)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -136,7 +141,7 @@ include(CTest)
 
 
 # ============================================================
-# Runtime DLL Deployment
+# 运行时动态库部署
 # ============================================================
 
 if(WIN32 AND SDL3_BUILD_SHARED)

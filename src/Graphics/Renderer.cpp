@@ -36,7 +36,7 @@ namespace Zepplin::Graphics
             check(SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a));
         }
 
-        // Convert explicitly: Vec2 and SDL_FPoint need not have identical layouts.
+        // 显式转换：Vec2 与 SDL_FPoint 的内存布局不一定相同。
         std::vector<SDL_FPoint> convert(std::span<const Vec2> points)
         {
             if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() - 1))
@@ -82,7 +82,7 @@ namespace Zepplin::Graphics
 
         SDL_Texture *getTexture(const std::shared_ptr<SDL_Surface> &surface)
         {
-            // Reloaded or destroyed images no longer need their cached GPU resource.
+            // 图像重新加载或销毁后，清理其不再使用的 GPU 资源缓存。
             std::erase_if(textures, [](const auto &entry) { return entry.first.expired(); });
 
             const SurfaceKey key = surface;
@@ -100,7 +100,7 @@ namespace Zepplin::Graphics
 
         ~Impl()
         {
-            // SDL_DestroyRenderer also destroys its textures: release ours first.
+            // SDL_DestroyRenderer 也会销毁关联纹理，因此先释放我们管理的纹理。
             textures.clear();
             if (m_Renderer)
                 SDL_DestroyRenderer(m_Renderer);
@@ -111,7 +111,7 @@ namespace Zepplin::Graphics
     {
         m_impl->m_Renderer = SDL_CreateRenderer(window.getSDLWindow(), nullptr);
         check(m_impl->m_Renderer != nullptr);
-        // Apply alpha consistently to both primitives and untextured geometry.
+        // 为基本图元和无纹理几何图形统一启用透明度混合。
         check(SDL_SetRenderDrawBlendMode(m_impl->m_Renderer, SDL_BLENDMODE_BLEND));
     }
 
@@ -172,7 +172,7 @@ namespace Zepplin::Graphics
         auto points = convert(positions);
         if (points.empty())
             return;
-        // Accept either an open vertex list or one with a repeated first vertex.
+        // 顶点列表既可以不闭合，也可以在末尾重复首个顶点。
         if (points.back().x != points.front().x || points.back().y != points.front().y)
             points.push_back(points.front());
         setColor(m_impl->m_Renderer, color);
@@ -282,6 +282,12 @@ namespace Zepplin::Graphics
 
     void Renderer::drawTexture(const Texture &texture, const Rect &destination)
     {
+        drawTexture(texture, {{0, 0}, {static_cast<float>(texture.width()),
+                                      static_cast<float>(texture.height())}}, destination);
+    }
+
+    void Renderer::drawTexture(const Texture &texture, const Rect &source, const Rect &destination)
+    {
         if (!m_impl)
             throw std::runtime_error("Cannot draw with a moved-from renderer");
 
@@ -293,9 +299,19 @@ namespace Zepplin::Graphics
             destination.size.x <= 0 || destination.size.y <= 0)
             return;
 
+        if (!finite(source.position) || !finite(source.size) ||
+            source.position.x < 0 || source.position.y < 0 ||
+            source.size.x <= 0 || source.size.y <= 0 ||
+            source.size.x > surface->w || source.size.y > surface->h ||
+            source.position.x > surface->w - source.size.x ||
+            source.position.y > surface->h - source.size.y)
+            return;
+
+        const SDL_FRect crop = {source.position.x, source.position.y,
+                               source.size.x, source.size.y};
         const SDL_FRect rect = {destination.position.x, destination.position.y,
                                 destination.size.x, destination.size.y};
         check(SDL_RenderTexture(m_impl->m_Renderer,
-                                m_impl->getTexture(surface), nullptr, &rect));
+                                m_impl->getTexture(surface), &crop, &rect));
     }
 }

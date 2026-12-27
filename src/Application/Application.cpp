@@ -31,7 +31,7 @@ namespace Zepplin
         }
         catch (...)
         {
-            // The local window must outlive the member renderer on exceptions too.
+            // 即使发生异常，也必须先销毁成员渲染器，再销毁局部窗口。
             m_Renderer.reset();
             throw;
         }
