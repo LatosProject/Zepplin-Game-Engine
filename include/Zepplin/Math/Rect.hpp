@@ -25,5 +25,11 @@ namespace Zepplin
         {
             return position.y;
         }
+        Vec2 center() const
+        {
+            return {
+                position.x + size.x / 2.0f,
+                position.y + size.y / 2.0f};
+        }
     };
 }

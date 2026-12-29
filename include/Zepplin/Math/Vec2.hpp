@@ -1,5 +1,6 @@
 #pragma once
 #include <iostream>
+#include <type_traits>
 namespace Zepplin
 {
     class Vec2
@@ -50,5 +51,10 @@ namespace Zepplin
             return x != other.x || y != other.y;
         }
         void print() const { std::cout << "(" << x << ", " << y << ")\n"; };
+        template <typename X, typename Y>
+            requires(std::is_arithmetic_v<X> && std::is_arithmetic_v<Y>)
+        Vec2(X x, Y y) : x(static_cast<float>(x)), y(static_cast<float>(y))
+        {
+        }
     };
 }

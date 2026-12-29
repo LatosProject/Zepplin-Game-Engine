@@ -10,6 +10,8 @@ namespace Zepplin
         Application(const char *title, int width, int height);
         virtual ~Application() = default;
         void run();
+        int getWindowWidth();
+        int getWindowHeight();
 
     private:
         void update(float dt);

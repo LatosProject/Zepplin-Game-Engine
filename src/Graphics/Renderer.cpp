@@ -83,7 +83,8 @@ namespace Zepplin::Graphics
         SDL_Texture *getTexture(const std::shared_ptr<SDL_Surface> &surface)
         {
             // 图像重新加载或销毁后，清理其不再使用的 GPU 资源缓存。
-            std::erase_if(textures, [](const auto &entry) { return entry.first.expired(); });
+            std::erase_if(textures, [](const auto &entry)
+                          { return entry.first.expired(); });
 
             const SurfaceKey key = surface;
             const auto found = textures.find(key);
@@ -94,6 +95,10 @@ namespace Zepplin::Graphics
                 SDL_CreateTextureFromSurface(m_Renderer, surface.get()),
                 SDL_DestroyTexture);
             check(texture != nullptr);
+            check(SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND));
+            // 像素风使用最近邻缩放，保留清晰的像素边缘。
+            check(SDL_SetTextureScaleMode(texture.get(), SDL_SCALEMODE_NEAREST));
+
             check(SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND));
             return textures.emplace(key, std::move(texture)).first->second.get();
         }
@@ -282,8 +287,7 @@ namespace Zepplin::Graphics
 
     void Renderer::drawTexture(const Texture &texture, const Rect &destination)
     {
-        drawTexture(texture, {{0, 0}, {static_cast<float>(texture.width()),
-                                      static_cast<float>(texture.height())}}, destination);
+        drawTexture(texture, {{0, 0}, {static_cast<float>(texture.width()), static_cast<float>(texture.height())}}, destination);
     }
 
     void Renderer::drawTexture(const Texture &texture, const Rect &source, const Rect &destination)
@@ -308,7 +312,7 @@ namespace Zepplin::Graphics
             return;
 
         const SDL_FRect crop = {source.position.x, source.position.y,
-                               source.size.x, source.size.y};
+                                source.size.x, source.size.y};
         const SDL_FRect rect = {destination.position.x, destination.position.y,
                                 destination.size.x, destination.size.y};
         check(SDL_RenderTexture(m_impl->m_Renderer,

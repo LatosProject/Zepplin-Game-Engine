@@ -43,5 +43,12 @@ namespace Zepplin
     void Application::onRender(float dt, Graphics::Renderer &renderer)
     {
     }
-
+    int Application::getWindowHeight()
+    {
+        return height;
+    }
+    int Application::getWindowWidth()
+    {
+        return width;
+    }
 }
