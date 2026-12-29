@@ -32,6 +32,11 @@ namespace Zepplin::Graphics
         return m_impl ? m_impl->surface->h : 0;
     }
 
+    Vec2 Texture::getSize() const noexcept
+    {
+        return {static_cast<float>(width()), static_cast<float>(height())};
+    }
+
     void Texture::load(const std::filesystem::path &path)
     {
         const auto utf8 = path.u8string();

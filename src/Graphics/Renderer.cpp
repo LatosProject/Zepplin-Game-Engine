@@ -37,7 +37,8 @@ namespace Zepplin::Graphics
         }
 
         // 显式转换：Vec2 与 SDL_FPoint 的内存布局不一定相同。
-        std::vector<SDL_FPoint> convert(std::span<const Vec2> points)
+        std::vector<SDL_FPoint> convert(std::span<const Vec2> points,
+                                       const Camera2D *camera, Vec2 viewportSize)
         {
             if (points.size() > static_cast<std::size_t>(std::numeric_limits<int>::max() - 1))
                 throw std::length_error("Too many vertices");
@@ -47,7 +48,8 @@ namespace Zepplin::Graphics
             {
                 if (!finite(point))
                     return {};
-                result.push_back({point.x, point.y});
+                const auto screenPoint = camera ? camera->worldToScreen(point, viewportSize) : point;
+                result.push_back({screenPoint.x, screenPoint.y});
             }
             return result;
         }
@@ -76,9 +78,22 @@ namespace Zepplin::Graphics
     public:
         using SurfaceKey = std::weak_ptr<SDL_Surface>;
         using NativeTexture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
-
+        const Camera2D *camera = nullptr;
+        Vec2 viewportSize{0.0f, 0.0f};
         SDL_Renderer *m_Renderer = nullptr;
         std::map<SurfaceKey, NativeTexture, std::owner_less<SurfaceKey>> textures;
+
+        Vec2 toScreen(const Vec2 &position) const
+        {
+            return camera ? camera->worldToScreen(position, viewportSize) : position;
+        }
+
+        Rect toScreen(const Rect &rect) const
+        {
+            if (!camera)
+                return rect;
+            return {toScreen(rect.position), rect.size * camera->getZoom()};
+        }
 
         SDL_Texture *getTexture(const std::shared_ptr<SDL_Surface> &surface)
         {
@@ -139,12 +154,13 @@ namespace Zepplin::Graphics
         if (!finite(position))
             return;
         setColor(m_impl->m_Renderer, color);
-        check(SDL_RenderPoint(m_impl->m_Renderer, position.x, position.y));
+        const auto screenPosition = m_impl->toScreen(position);
+        check(SDL_RenderPoint(m_impl->m_Renderer, screenPosition.x, screenPosition.y));
     }
 
     void Renderer::drawPoints(std::span<const Vec2> positions, Color color)
     {
-        const auto points = convert(positions);
+        const auto points = convert(positions, m_impl->camera, m_impl->viewportSize);
         if (points.empty())
             return;
         setColor(m_impl->m_Renderer, color);
@@ -156,14 +172,16 @@ namespace Zepplin::Graphics
         if (!finite(from) || !finite(to))
             return;
         setColor(m_impl->m_Renderer, color);
-        check(SDL_RenderLine(m_impl->m_Renderer, from.x, from.y, to.x, to.y));
+        const auto screenFrom = m_impl->toScreen(from);
+        const auto screenTo = m_impl->toScreen(to);
+        check(SDL_RenderLine(m_impl->m_Renderer, screenFrom.x, screenFrom.y, screenTo.x, screenTo.y));
     }
 
     void Renderer::drawPolyline(std::span<const Vec2> positions, Color color)
     {
         if (positions.size() < 2)
             return;
-        const auto points = convert(positions);
+        const auto points = convert(positions, m_impl->camera, m_impl->viewportSize);
         if (points.empty())
             return;
         setColor(m_impl->m_Renderer, color);
@@ -174,7 +192,7 @@ namespace Zepplin::Graphics
     {
         if (positions.size() < 3)
             return;
-        auto points = convert(positions);
+        auto points = convert(positions, m_impl->camera, m_impl->viewportSize);
         if (points.empty())
             return;
         // 顶点列表既可以不闭合，也可以在末尾重复首个顶点。
@@ -200,7 +218,8 @@ namespace Zepplin::Graphics
         {
             if (!finite(point))
                 return;
-            vertices.push_back({{point.x, point.y}, tint(color), {0, 0}});
+            const auto screenPoint = m_impl->toScreen(point);
+            vertices.push_back({{screenPoint.x, screenPoint.y}, tint(color), {0, 0}});
         }
         for (int i = 1; i < static_cast<int>(points.size()) - 1; ++i)
         {
@@ -229,10 +248,13 @@ namespace Zepplin::Graphics
     {
         if (!finite(a) || !finite(b) || !finite(c))
             return;
+        const auto screenA = m_impl->toScreen(a);
+        const auto screenB = m_impl->toScreen(b);
+        const auto screenC = m_impl->toScreen(c);
         const SDL_Vertex vertices[] = {
-            {{a.x, a.y}, tint(colorA), {0, 0}},
-            {{b.x, b.y}, tint(colorB), {0, 0}},
-            {{c.x, c.y}, tint(colorC), {0, 0}}};
+            {{screenA.x, screenA.y}, tint(colorA), {0, 0}},
+            {{screenB.x, screenB.y}, tint(colorB), {0, 0}},
+            {{screenC.x, screenC.y}, tint(colorC), {0, 0}}};
         check(SDL_RenderGeometry(m_impl->m_Renderer, nullptr, vertices, 3, nullptr, 0));
     }
 
@@ -241,7 +263,9 @@ namespace Zepplin::Graphics
         if (!finite(rect.position) || !finite(rect.size) || rect.size.x < 0 || rect.size.y < 0)
             return;
         setColor(m_impl->m_Renderer, color);
-        const SDL_FRect destination = {rect.position.x, rect.position.y, rect.size.x, rect.size.y};
+        const auto screenRect = m_impl->toScreen(rect);
+        const SDL_FRect destination = {screenRect.position.x, screenRect.position.y,
+                                       screenRect.size.x, screenRect.size.y};
         check(SDL_RenderRect(m_impl->m_Renderer, &destination));
     }
 
@@ -250,7 +274,9 @@ namespace Zepplin::Graphics
         if (!finite(rect.position) || !finite(rect.size) || rect.size.x <= 0 || rect.size.y <= 0)
             return;
         setColor(m_impl->m_Renderer, color);
-        const SDL_FRect destination = {rect.position.x, rect.position.y, rect.size.x, rect.size.y};
+        const auto screenRect = m_impl->toScreen(rect);
+        const SDL_FRect destination = {screenRect.position.x, screenRect.position.y,
+                                       screenRect.size.x, screenRect.size.y};
         check(SDL_RenderFillRect(m_impl->m_Renderer, &destination));
     }
 
@@ -311,11 +337,22 @@ namespace Zepplin::Graphics
             source.position.y > surface->h - source.size.y)
             return;
 
+        const auto screenDestination = m_impl->toScreen(destination);
         const SDL_FRect crop = {source.position.x, source.position.y,
                                 source.size.x, source.size.y};
-        const SDL_FRect rect = {destination.position.x, destination.position.y,
-                                destination.size.x, destination.size.y};
+        const SDL_FRect rect = {screenDestination.position.x, screenDestination.position.y,
+                                screenDestination.size.x, screenDestination.size.y};
+
         check(SDL_RenderTexture(m_impl->m_Renderer,
                                 m_impl->getTexture(surface), &crop, &rect));
+    }
+    void Renderer::beginCamera2D(Zepplin::Camera2D &camera, Vec2 viewportSize)
+    {
+        m_impl->camera = &camera;
+        m_impl->viewportSize = viewportSize;
+    }
+    void Renderer::endCamera2D()
+    {
+        m_impl->camera = nullptr;
     }
 }

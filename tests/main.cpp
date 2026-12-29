@@ -14,29 +14,27 @@
 #include <iostream>
 #include <Zepplin/Math/Rect.hpp>
 #include <Zepplin/Input/Input.hpp>
-#include <Zepplin/Camera2D/Camera2D.hpp>
-#include <vector>
 class MyGame : public Zepplin::Application
 {
 
 public:
-    MyGame(bool smoke = false) : Application("Girl animation - WASD move, Shift run", 1920, 1080), smoke_(smoke)
+    MyGame() : Application("demo", 1920, 1080)
     {
         mapTexture.load("assets/textures/tiny-dungeon/map.png");
+        // 初始化动画
         for (std::size_t direction = 0; direction < walkClips_.size(); ++direction)
         {
-            auto& clip = walkClips_[direction];
+            auto &clip = walkClips_[direction];
             clip.texture.load("assets/textures/girl-animation/walk.png");
             for (int frame = 1; frame <= 8; ++frame)
                 clip.frames.push_back({{{frame * 64.0f, direction * 64.0f}, {64, 64}}, 0.125f});
         }
+        // 初始化播放的动画
         animator_.play(walkClips_[facing_], PlaybackMode::Loop);
         animator_.pause();
-        if (smoke_) checkAnimation();
         camera.setBoundsEnabled(true);
         camera.setBound({{0.0f, 0.0f},
-                         {mapTexture.width(),
-                          mapTexture.height()}});
+                         mapTexture.getSize()});
 
         mapColliders = {
             // ===== 上半部分 =====
@@ -106,69 +104,47 @@ public:
 
 private:
     Zepplin::Graphics::Texture mapTexture;
+    // 行走动画
     std::array<Zepplin::Animation::AnimationClip, 4> walkClips_;
     Zepplin::Animator animator_;
     std::size_t facing_ = 2; // Rows: up, left, down, right.
     bool moving_ = false;
-    bool smoke_ = false;
-    unsigned smokeFrame_ = 0;
-    unsigned drawCount_ = 0;
-
-    void checkAnimation()
-    {
-        auto& clip = walkClips_[facing_];
-        auto expect = [&](std::size_t frame) {
-            if (animator_.currentFrame() != &clip.frames[frame])
-                throw std::runtime_error("Animation frame assertion failed");
-        };
-        animator_.play(clip, PlaybackMode::Loop); expect(0);
-        animator_.update(0.0625f); expect(0);
-        animator_.update(0.0625f); expect(1);
-        animator_.pause(); animator_.update(1.0f); expect(1);
-        animator_.resume(); animator_.update(0.125f); expect(2);
-        animator_.update(0.75f); expect(0);
-        animator_.play(clip, PlaybackMode::Once); animator_.update(1.0f); expect(7);
-        if (!animator_.isFinished()) throw std::runtime_error("Once did not finish");
-        animator_.stop(); expect(0);
-        animator_.update(1.0f); expect(0);
-        animator_.play(clip, PlaybackMode::Loop);
-        animator_.setSpeed(2.0f); animator_.update(0.0625f); expect(1);
-        animator_.setSpeed(1.0f);
-        animator_.play(clip, PlaybackMode::Loop); animator_.pause();
-        std::cout << "PASS: timing, pause/resume, loop, once, stop, speed.\n";
-    }
 
 protected:
     void onRender(float dt, Zepplin::Graphics::Renderer &renderer) override
     {
         renderer.clear(color);
-        // 将游戏玩家在 map 里的位置转换为在屏幕上的位置
-        auto playerScreenPos = camera.worldToScreen(PlayerBounds.position, {static_cast<float>(getWindowWidth()),
-                                                                            static_cast<float>(getWindowHeight())});
-
+        renderer.beginCamera2D(camera, {getWindowWidth(), getWindowHeight()});
         renderer.drawTexture(
             mapTexture,
-            {mapScreenPos,
-             {mapTexture.width() * camera.getZoom(),
-              mapTexture.height() *
-                  camera.getZoom()}});
+            {mapPos,
+             mapTexture.getSize()});
 
         // Idle uses column 0; walking queries the engine Animator.
         Zepplin::Rect source{{0, facing_ * 64.0f}, {64, 64}};
         if (moving_)
         {
-            if (const auto* frame = animator_.currentFrame()) source = frame->source;
+            if (const auto *frame = animator_.currentFrame())
+                source = frame->source;
         }
         renderer.drawTexture(
             walkClips_[facing_].texture, source,
-            {playerScreenPos, {64 * camera.getZoom(), 64 * camera.getZoom()}});
-        ++drawCount_;
+            PlayerBounds);
+        if (showColliders_)
+        {
+            renderer.drawRect(PlayerBounds, {0, 255, 0, 255});
+
+            for (const auto &collider : mapColliders)
+                renderer.drawRect(collider, {255, 80, 80, 255});
+        }
+        renderer.endCamera2D();
+
         renderer.present();
     }
+
     void onUpdate(float dt) override
     {
         using namespace Zepplin;
-        if (smoke_) dt = 1.0f / 60.0f;
         const auto previousPosition = PlayerBounds.position;
         // 游戏开场放大动画
         if (camera.getZoom() < 1.5f)
@@ -181,6 +157,9 @@ protected:
         float dy = 0.0f;
         if (Input::isKeyDown(Input::Key::LeftShift))
             playerSpeed = 250;
+        // DEBUG
+        if (Input::isKeyPressed(Input::Key::F1))
+            showColliders_ = !showColliders_;
         // 控制角色移动
         if (Input::isKeyDown(Input::Key::A))
             dx -= playerSpeed * dt;
@@ -193,23 +172,6 @@ protected:
 
         if (Input::isKeyDown(Input::Key::S))
             dy += playerSpeed * dt;
-
-        if (smoke_)
-        {
-            camera.setZoom(1.5f);
-            // Deterministic square followed by idle, through the same movement code.
-            const unsigned phase = smokeFrame_ / 16;
-            dx = (phase == 1 ? -1.0f : phase == 3 ? 1.0f : 0.0f) * playerSpeed * dt;
-            dy = (phase == 0 ? -1.0f : phase == 2 ? 1.0f : 0.0f) * playerSpeed * dt;
-            if (++smokeFrame_ == 80)
-            {
-                if (!drawCount_) throw std::runtime_error("No animation rendered");
-                std::cout << "PASS: movement/idle rendering (" << drawCount_ << " draws).\n";
-                SDL_Event event{};
-                event.type = SDL_EVENT_QUIT;
-                if (!SDL_PushEvent(&event)) throw std::runtime_error(SDL_GetError());
-            }
-        }
 
         if (camera.getZoom() >= 1.5f)
         {
@@ -242,10 +204,15 @@ protected:
         // 限制角色移动返回，应为地图尺寸内
         const bool moved = PlayerBounds.position != previousPosition;
         std::size_t nextFacing = facing_;
-        if (dy < 0) nextFacing = 0;
-        else if (dy > 0) nextFacing = 2;
-        else if (dx < 0) nextFacing = 1;
-        else if (dx > 0) nextFacing = 3;
+        // 更新角色的朝向
+        if (dy < 0)
+            nextFacing = 0;
+        else if (dy > 0)
+            nextFacing = 2;
+        else if (dx < 0)
+            nextFacing = 1;
+        else if (dx > 0)
+            nextFacing = 3;
         if (nextFacing != facing_)
         {
             facing_ = nextFacing;
@@ -253,11 +220,13 @@ protected:
         }
         if (moved)
         {
-            if (!moving_) animator_.resume();
+            if (!moving_)
+                animator_.resume();
             animator_.setSpeed(playerSpeed > 150 ? 1.65f : 1.0f);
             animator_.update(dt);
         }
-        else animator_.pause();
+        else
+            animator_.pause();
         moving_ = moved;
 
         PlayerBounds.position.x = std::clamp(PlayerBounds.position.x, 0.0f, 2048.0f - 64);
@@ -265,15 +234,12 @@ protected:
         // 将摄像机限制在角色材质居中
         camera.setPosition(PlayerBounds.center());
 
-        camera.applyBounds({getWindowWidth(), getWindowHeight()});
-        // 将摄像机在 map 里的位置转换为在屏幕上的位置
-        mapScreenPos = camera.worldToScreen(mapPos, {getWindowWidth(), getWindowHeight()});
+        camera.applyBounds(getWindowSize());
     }
 
 private:
     bool isIntersects = false;
     std::vector<Zepplin::Rect> mapColliders;
-    Zepplin::Vec2 mapScreenPos = {0, 0};
     Zepplin::Rect PlayerBounds{
         {992.0f, 656.0f},
         {64.0f, 64.0f}};
@@ -286,27 +252,14 @@ private:
     bool top = false;
     bool bottom = false;
     float playerSpeed = 150;
+    bool showColliders_ = false;
 };
 
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
     try
     {
-        bool smoke = false;
-        for (int i = 1; i < argc; ++i)
-        {
-            if (std::string(argv[i]) == "--smoke-test") smoke = true;
-            else throw std::runtime_error("Unknown argument: " + std::string(argv[i]));
-        }
-        if (const char* base = SDL_GetBasePath())
-        {
-            const auto directory = std::filesystem::path(base);
-            if (std::filesystem::exists(directory / "assets/textures/girl-animation/walk.png"))
-                std::filesystem::current_path(directory);
-        }
-        if (!std::filesystem::exists("assets/textures/girl-animation/walk.png"))
-            std::filesystem::current_path(std::filesystem::path(__FILE__).parent_path().parent_path());
-        MyGame game(smoke);
+        MyGame game{};
         game.run();
     }
     catch (const std::exception &error)

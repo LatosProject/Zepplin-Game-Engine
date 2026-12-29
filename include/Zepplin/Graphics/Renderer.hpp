@@ -7,6 +7,7 @@
 #include <Zepplin/Math/Circle.hpp>
 #include <Zepplin/Math/Vec2.hpp>
 #include <Zepplin/Graphics/Texture.hpp>
+#include <Zepplin/Camera2D/Camera2D.hpp>
 
 namespace Zepplin
 {
@@ -55,6 +56,8 @@ namespace Zepplin::Graphics
         // 源矩形和目标矩形均以像素为单位。
         // 源矩形无效或超出图像边界时，不执行绘制。
         void drawTexture(const Texture &texture, const Rect &source, const Rect &destination);
+        void beginCamera2D(Zepplin::Camera2D &camera, Vec2 viewportSize);
+        void endCamera2D();
 
     private:
         friend class Texture;

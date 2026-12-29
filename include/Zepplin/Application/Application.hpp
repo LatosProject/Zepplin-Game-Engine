@@ -12,6 +12,7 @@ namespace Zepplin
         void run();
         int getWindowWidth();
         int getWindowHeight();
+        Vec2 getWindowSize() const;
 
     private:
         void update(float dt);

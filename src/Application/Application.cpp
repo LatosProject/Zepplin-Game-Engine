@@ -51,4 +51,10 @@ namespace Zepplin
     {
         return width;
     }
+    Vec2 Application::getWindowSize() const
+    {
+        return {
+            width,
+            height};
+    }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <Zepplin/Core/Export.hpp>
+#include <Zepplin/Math/Vec2.hpp>
 #include <filesystem>
 
 struct SDL_Surface;
@@ -22,6 +23,7 @@ namespace Zepplin::Graphics
         void load(const std::filesystem::path &path);
         int width() const noexcept;
         int height() const noexcept;
+        Vec2 getSize() const noexcept;
 
     private:
         friend class Renderer;

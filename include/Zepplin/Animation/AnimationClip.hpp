@@ -13,6 +13,7 @@ namespace Zepplin
         };
         struct AnimationClip
         {
+            // TO-DO 考虑共享贴图
             Graphics::Texture texture;
             std::vector<AnimationFrame> frames;
         };
