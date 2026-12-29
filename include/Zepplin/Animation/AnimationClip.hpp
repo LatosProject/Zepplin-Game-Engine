@@ -1,9 +1,10 @@
 #pragma once
-#include "Zepplin/Math/Rect.hpp"
+#include <Zepplin/Math/Rect.hpp>
+#include <Zepplin/Core/Export.hpp>
 #include "Zepplin/Graphics/Texture.hpp"
 namespace Zepplin
 {
-    class Animation
+    class ZEPPLIN_API Animation
     {
     public:
         struct AnimationFrame

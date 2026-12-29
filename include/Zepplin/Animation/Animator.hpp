@@ -1,5 +1,6 @@
 #pragma once
 #include "Zepplin/Math/Rect.hpp"
+#include <Zepplin/Core/Export.hpp>
 #include "Zepplin/Graphics/Texture.hpp"
 #include "Zepplin/Animation/AnimationClip.hpp"
 enum class PlaybackMode
@@ -9,7 +10,7 @@ enum class PlaybackMode
 };
 namespace Zepplin
 {
-    class Animator
+    class ZEPPLIN_API Animator
     {
     public:
         void play(const Animation::AnimationClip &clip,

@@ -114,7 +114,7 @@ protected:
     void onRender(float dt, Zepplin::Graphics::Renderer &renderer) override
     {
         renderer.clear(color);
-        renderer.beginCamera2D(camera, {getWindowWidth(), getWindowHeight()});
+        renderer.beginCamera2D(camera, {getWindowSize()});
         renderer.drawTexture(
             mapTexture,
             {mapPos,
@@ -129,7 +129,7 @@ protected:
         }
         renderer.drawTexture(
             walkClips_[facing_].texture, source,
-            PlayerBounds);
+            Player);
         if (showColliders_)
         {
             renderer.drawRect(PlayerBounds, {0, 255, 0, 255});
@@ -145,7 +145,7 @@ protected:
     void onUpdate(float dt) override
     {
         using namespace Zepplin;
-        const auto previousPosition = PlayerBounds.position;
+        const auto previousPosition = Player.position;
         // 游戏开场放大动画
         if (camera.getZoom() < 1.5f)
         {
@@ -188,21 +188,33 @@ protected:
             };
 
             // 再使用 hitsWall
-            auto nextBounds = PlayerBounds;
-            nextBounds.position.x += dx;
 
-            if (!hitsWall(nextBounds))
-                PlayerBounds.position.x = nextBounds.position.x;
+            PlayerBounds.position.y = Player.position.y + 32;
+            PlayerBounds.position.x += dx;
 
-            nextBounds = PlayerBounds;
-            nextBounds.position.y += dy;
+            if (!hitsWall(PlayerBounds))
+            {
+                Player.position.x = PlayerBounds.position.x;
+            }
+            else
+            {
+                PlayerBounds.position.x -= dx;
+            }
 
-            if (!hitsWall(nextBounds))
-                PlayerBounds.position.y = nextBounds.position.y;
+            PlayerBounds.position.y += dy;
+
+            if (!hitsWall(PlayerBounds))
+            {
+                Player.position.y = PlayerBounds.position.y - 32;
+            }
+            else
+            {
+                PlayerBounds.position.y -= dy;
+            }
         }
 
         // 限制角色移动返回，应为地图尺寸内
-        const bool moved = PlayerBounds.position != previousPosition;
+        const bool moved = Player.position != previousPosition;
         std::size_t nextFacing = facing_;
         // 更新角色的朝向
         if (dy < 0)
@@ -229,10 +241,10 @@ protected:
             animator_.pause();
         moving_ = moved;
 
-        PlayerBounds.position.x = std::clamp(PlayerBounds.position.x, 0.0f, 2048.0f - 64);
-        PlayerBounds.position.y = std::clamp(PlayerBounds.position.y, 0.0f, 1280.0f - 64);
+        Player.position.x = std::clamp(Player.position.x, 0.0f, 2048.0f - 64);
+        Player.position.y = std::clamp(Player.position.y, 0.0f, 1280.0f - 64);
         // 将摄像机限制在角色材质居中
-        camera.setPosition(PlayerBounds.center());
+        camera.setPosition(Player.center());
 
         camera.applyBounds(getWindowSize());
     }
@@ -240,9 +252,12 @@ protected:
 private:
     bool isIntersects = false;
     std::vector<Zepplin::Rect> mapColliders;
-    Zepplin::Rect PlayerBounds{
+    Zepplin::Rect Player{
         {992.0f, 656.0f},
         {64.0f, 64.0f}};
+    Zepplin::Rect PlayerBounds{
+        {992.0f, 656.0f},
+        {64.0f, 32.0f}};
     Zepplin::Vec2 mapPos = {0, 0};
     Zepplin::Vec2 cameraPos{992, 608};
     Zepplin::Camera2D camera{cameraPos, 1.0f};
