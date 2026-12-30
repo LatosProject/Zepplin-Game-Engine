@@ -16,6 +16,13 @@ namespace Zepplin::Graphics
     Texture::Texture() = default;
     Texture::~Texture() = default;
     Texture::Texture(Texture &&) noexcept = default;
+    Texture &Texture::operator=(Texture &&) noexcept = default;
+
+    Texture::Texture(std::shared_ptr<SDL_Surface> surface)
+        : m_impl(std::make_unique<Impl>())
+    {
+        m_impl->surface = std::move(surface);
+    }
 
     std::shared_ptr<SDL_Surface> Texture::getSurface() const noexcept
     {

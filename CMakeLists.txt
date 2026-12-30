@@ -1,5 +1,5 @@
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
 project(Zepplin LANGUAGES C CXX)
 
@@ -53,6 +53,23 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(SDL3_image)
+
+# SDL_ttf 的字体解析依赖使用随源码提供的版本，避免要求用户安装 FreeType。
+set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLTTF_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    SDL3_ttf
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
+    GIT_TAG release-3.2.2
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES external/freetype
+    GIT_SUBMODULES_RECURSE OFF
+)
+
+FetchContent_MakeAvailable(SDL3_ttf)
 
 # ============================================================
 # Zepplin 配置
@@ -109,7 +126,7 @@ target_include_directories(Zepplin
 
 target_link_libraries(Zepplin
     PUBLIC SDL3::SDL3
-    PRIVATE SDL3_image::SDL3_image
+    PRIVATE SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf
 )
 
 # ============================================================
@@ -138,6 +155,38 @@ endfunction()
 zepplin_copy_test_assets(game)
 
 include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(font_tests tests/FontTests.cpp)
+    target_link_libraries(font_tests PRIVATE Zepplin)
+    # 不把系统字体复制进项目；也可以通过 -DZEPPLIN_TEST_FONT=... 指定字体。
+    find_file(ZEPPLIN_TEST_FONT
+        NAMES arial.ttf DejaVuSans.ttf LiberationSans-Regular.ttf
+        PATHS "$ENV{WINDIR}/Fonts"
+              /usr/share/fonts/truetype/dejavu
+              /usr/share/fonts/truetype/liberation2
+              /Library/Fonts /System/Library/Fonts/Supplemental
+    )
+    add_test(NAME font_tests COMMAND font_tests "${ZEPPLIN_TEST_FONT}")
+    set_tests_properties(font_tests PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
+# 自动部署字体库及其运行时依赖，也支持共享 Zepplin。
+if(WIN32)
+    set(ZEPPLIN_RUNTIME_TARGETS game)
+    if(BUILD_TESTING)
+        list(APPEND ZEPPLIN_RUNTIME_TARGETS font_tests)
+    endif()
+    foreach(target IN LISTS ZEPPLIN_RUNTIME_TARGETS)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND}
+                "-DDESTINATION=$<TARGET_FILE_DIR:${target}>"
+                "-DRUNTIME_DLLS=$<TARGET_RUNTIME_DLLS:${target}>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyRuntimeDlls.cmake"
+            VERBATIM
+        )
+    endforeach()
+endif()
 
 
 # ============================================================

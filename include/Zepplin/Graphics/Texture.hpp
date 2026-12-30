@@ -18,7 +18,7 @@ namespace Zepplin::Graphics
         Texture &operator=(const Texture &) = delete;
         // 允许移动
         Texture(Texture &&) noexcept;
-        Texture &operator=(Texture &&) noexcept = delete;
+        Texture &operator=(Texture &&) noexcept;
 
         void load(const std::filesystem::path &path);
         int width() const noexcept;
@@ -27,6 +27,8 @@ namespace Zepplin::Graphics
 
     private:
         friend class Renderer;
+        friend class Font;
+        explicit Texture(std::shared_ptr<SDL_Surface> surface);
         std::shared_ptr<SDL_Surface> getSurface() const noexcept;
         class Impl;
         std::unique_ptr<Impl> m_impl;
